@@ -40,7 +40,7 @@ const SKY_KEYS = [
   { h: 5.0, top: '#0a1424', mid: '#1b2436', bot: '#3a3a44', fog: '#1d2431', sun: '#c98a63', sunI: 0.25, hemi: 0.30, amb: 0.14, exp: 0.80, lamp: 0.8 },
   { h: 6.5, top: '#3f6480', mid: '#b89b83', bot: '#e8b483', fog: '#c2a992', sun: '#ffb877', sunI: 1.45, hemi: 0.55, amb: 0.22, exp: 0.95, lamp: 0.35 },
   { h: 9.0, top: '#5f8aa8', mid: '#b8c4c6', bot: '#dcd6c6', fog: '#b9c3c2', sun: '#ffe6c2', sunI: 2.55, hemi: 0.85, amb: 0.30, exp: 1.02, lamp: 0.0 },
-  { h: 13.0, top: '#4d86b0', mid: '#a9c2cf', bot: '#d8dcd4', fog: '#c3cdcd', sun: '#fff4dc', sunI: 2.9, hemi: 0.95, amb: 0.34, exp: 1.05, lamp: 0.0 },
+  { h: 13.0, top: '#4d86b0', mid: '#a9c2cf', bot: '#d8dcd4', fog: '#c3cdcd', sun: '#fff4dc', sunI: 3.4, hemi: 1.05, amb: 0.44, exp: 1.12, lamp: 0.0 },
   { h: 17.5, top: '#5a86a4', mid: '#c9bda6', bot: '#e6c092', fog: '#c9bda8', sun: '#ffd39a', sunI: 2.3, hemi: 0.80, amb: 0.30, exp: 1.02, lamp: 0.15 },
   { h: 19.2, top: '#33506e', mid: '#a97b68', bot: '#e0955f', fog: '#a98a76', sun: '#ff9d5c', sunI: 1.35, hemi: 0.45, amb: 0.20, exp: 0.94, lamp: 0.7 },
   { h: 21.0, top: '#0b1526', mid: '#18263e', bot: '#314054', fog: '#18232f', sun: '#93a9c4', sunI: 0.22, hemi: 0.52, amb: 0.36, exp: 1.00, lamp: 1.0 },
@@ -150,9 +150,9 @@ function noiseTexture(base, spots, size = 256, count = 2600) {
   return t;
 }
 
-const ballastTex = noiseTexture('#5b5344', ['#6f6552', '#403a2f', '#7b7059', '#332f27', '#8a7d63']);
+const ballastTex = noiseTexture('#79705f', ['#8b806c', '#5e574b', '#9a8f79', '#4f493f', '#a89c84']);
 ballastTex.repeat.set(18, 3400);
-const groundTex = noiseTexture('#2c2823', ['#332e28', '#252220', '#3a342c'], 256, 1600);
+const groundTex = noiseTexture('#5f584c', ['#6b6355', '#544e44', '#746b5c'], 256, 1600);
 groundTex.repeat.set(60, 5200);
 
 const groundMat = new THREE.MeshStandardMaterial({ color: 0xffffff, map: groundTex, roughness: 0.98, metalness: 0 });
@@ -183,7 +183,7 @@ for (const side of [-1, 1]) {
 }
 
 /* boundary wall + fence along both sides of the railway land */
-const wallTex = noiseTexture('#8d8577', ['#9a9284', '#7d7568', '#a49b8c'], 128, 700);
+const wallTex = noiseTexture('#968d7c', ['#a2988a', '#867d70', '#ab9f90'], 128, 700);
 wallTex.repeat.set(80, 2);
 const wallMat = new THREE.MeshStandardMaterial({ map: wallTex, roughness: 0.95 });
 const fenceMat = new THREE.MeshStandardMaterial({ color: 0x2b2f34, roughness: 0.7, metalness: 0.4 });
@@ -272,7 +272,7 @@ function chawlTexture() {
       x.fillStyle = '#5a5147';
       x.fillRect(b * bw + bw * 0.16, f * fh + fh * 0.22, bw * 0.68, fh * 0.44);
       const litWin = Math.random() < 0.34;
-      x.fillStyle = litWin ? (Math.random() < 0.5 ? '#f6d79c' : '#e8b070') : '#20262e';
+      x.fillStyle = litWin ? (Math.random() < 0.5 ? '#3b362f' : '#2e353b') : '#20262e';
       x.fillRect(b * bw + bw * 0.21, f * fh + fh * 0.26, bw * 0.58, fh * 0.36);
       if (litWin) {
         ex.fillStyle = Math.random() < 0.5 ? '#ffdca2' : '#f0b070';
@@ -301,31 +301,126 @@ function chawlTexture() {
   return t;
 }
 
-function facadeTexture(wall, win, cols, rows) {
-  const em = document.createElement('canvas');
-  em.width = 128; em.height = 128;
-  const ex = em.getContext('2d');
-  ex.fillStyle = '#000'; ex.fillRect(0, 0, 128, 128);
-  const c = document.createElement('canvas');
-  c.width = 128; c.height = 128;
+function facadeTexture(wall, win, cols, rows, shopRow) {
+  const S = 512;
+  const c = document.createElement('canvas'); c.width = c.height = S;
   const x = c.getContext('2d');
-  x.fillStyle = wall; x.fillRect(0, 0, 128, 128);
-  const cw = 128 / cols, ch = 128 / rows;
-  for (let i = 0; i < cols; i++) {
-    for (let j = 0; j < rows; j++) {
-      const lit = Math.random() < 0.12;
-      x.fillStyle = lit ? '#f2d9a0' : win;
-      x.fillRect(i * cw + cw * 0.22, j * ch + ch * 0.2, cw * 0.56, ch * 0.44);
-      if (Math.random() < 0.46) {
-        ex.fillStyle = Math.random() < 0.3 ? '#ffe6b0' : '#e8b878';
-        ex.fillRect(i * cw + cw * 0.22, j * ch + ch * 0.2, cw * 0.56, ch * 0.44);
+  const em = document.createElement('canvas'); em.width = em.height = S;
+  const ex = em.getContext('2d');
+  ex.fillStyle = '#000'; ex.fillRect(0, 0, S, S);
+
+  x.fillStyle = wall; x.fillRect(0, 0, S, S);
+
+  // plaster blotches and dirt so no wall is one flat colour
+  for (let i = 0; i < 120; i++) {
+    const px = Math.random() * S, py = Math.random() * S, r = 5 + Math.random() * 46;
+    x.fillStyle = 'rgba(' + (Math.random() < 0.5 ? '255,253,240' : '38,34,28') + ',' + (0.015 + Math.random() * 0.055).toFixed(3) + ')';
+    x.beginPath(); x.arc(px, py, r, 0, 7); x.fill();
+  }
+  // exposed brick patches
+  for (let i = 0; i < 3; i++) {
+    const bw = 26 + Math.random() * 96, bh = 18 + Math.random() * 64;
+    const bx = Math.random() * (S - bw), by = Math.random() * (S - bh);
+    x.fillStyle = 'rgba(146,74,54,' + (0.20 + Math.random() * 0.25).toFixed(2) + ')';
+    x.fillRect(bx, by, bw, bh);
+    x.strokeStyle = 'rgba(58,32,24,0.30)'; x.lineWidth = 1;
+    for (let ly = by; ly < by + bh; ly += 6) { x.beginPath(); x.moveTo(bx, ly); x.lineTo(bx + bw, ly); x.stroke(); }
+  }
+  // water staining running down from the parapet
+  for (let i = 0; i < 8; i++) {
+    const sx = Math.random() * S, sw = 4 + Math.random() * 18;
+    const g = x.createLinearGradient(0, 0, 0, S * (0.35 + Math.random() * 0.65));
+    g.addColorStop(0, 'rgba(44,38,32,0.32)'); g.addColorStop(1, 'rgba(44,38,32,0)');
+    x.fillStyle = g; x.fillRect(sx, 0, sw, S);
+  }
+
+  const bandHues = ['#7d3a35', '#3d5c63', '#8a6a3a', '#4c5a3c', '#6b4a6b', '#2f4a5c'];
+  const fh = S / rows, bw = S / cols;
+  const shopCut = shopRow ? rows - 1 : rows;
+
+  for (let f = 0; f < shopCut; f++) {
+    // painted band across the floor slab, a different colour per floor
+    if (Math.random() < 0.55) {
+      x.globalAlpha = 0.35 + Math.random() * 0.3;
+      x.fillStyle = bandHues[(f * 3 + cols) % bandHues.length];
+      x.fillRect(0, f * fh + fh * 0.02, S, fh * 0.10);
+      x.globalAlpha = 1;
+    }
+    for (let b = 0; b < cols; b++) {
+      const ww = bw * (0.34 + Math.random() * 0.22);
+      const wh = fh * (0.34 + Math.random() * 0.20);
+      const wx = b * bw + (bw - ww) / 2 + (Math.random() - 0.5) * bw * 0.06;
+      const wy = f * fh + fh * 0.30 + (Math.random() - 0.5) * fh * 0.06;
+      // recess / frame
+      x.fillStyle = 'rgba(28,30,32,0.85)';
+      x.fillRect(wx - 2, wy - 2, ww + 4, wh + 4);
+      const lit = Math.random() < 0.34;
+      x.fillStyle = lit ? (Math.random() < 0.5 ? '#3a3630' : '#2b3238') : win;
+      x.fillRect(wx, wy, ww, wh);
+      if (lit) {
+        ex.fillStyle = Math.random() < 0.5 ? '#ffdca2' : '#f0b070';
+        ex.fillRect(wx, wy, ww, wh);
+      }
+      const kind = Math.random();
+      if (kind < 0.30) {            // window grille
+        x.strokeStyle = 'rgba(24,26,28,0.85)'; x.lineWidth = 1.4;
+        for (let gx = wx + 2; gx < wx + ww; gx += 4) { x.beginPath(); x.moveTo(gx, wy); x.lineTo(gx, wy + wh); x.stroke(); }
+      } else if (kind < 0.46) {     // curtain
+        x.fillStyle = 'rgba(232,222,200,0.55)';
+        x.fillRect(wx, wy, ww * (0.3 + Math.random() * 0.35), wh);
+      } else if (kind < 0.58) {     // open / dark
+        x.fillStyle = 'rgba(10,12,16,0.75)';
+        x.fillRect(wx + ww * 0.2, wy, ww * 0.6, wh);
+      }
+      // sill and a speck of moss under it
+      x.fillStyle = 'rgba(255,255,245,0.16)';
+      x.fillRect(wx - 3, wy + wh + 2, ww + 6, 2);
+      if (Math.random() < 0.25) {
+        x.fillStyle = 'rgba(56,72,48,0.30)';
+        x.fillRect(wx - 2, wy + wh + 4, ww + 4, 3);
       }
     }
   }
-  // grime band at the base of each tile
-  const g = x.createLinearGradient(0, 100, 0, 128);
-  g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,0.22)');
-  x.fillStyle = g; x.fillRect(0, 100, 128, 28);
+
+  if (shopRow) {
+    const y0 = shopCut * fh;
+    x.fillStyle = 'rgba(30,32,34,0.55)'; x.fillRect(0, y0, S, fh);
+    const signs = ['#c0392b', '#1f6f8b', '#d68910', '#196f3d', '#7d3c98', '#b03a2e'];
+    const bays = 4;
+    for (let s = 0; s < bays; s++) {
+      const sx = s * (S / bays) + 4, sw = S / bays - 8;
+      // awning stripes
+      const ac = signs[(s + cols) % signs.length];
+      x.fillStyle = ac;
+      x.fillRect(sx, y0 + fh * 0.04, sw, fh * 0.10);
+      x.fillStyle = 'rgba(245,240,225,0.85)';
+      for (let st = 0; st < 6; st++) x.fillRect(sx + st * sw / 6, y0 + fh * 0.04, sw / 12, fh * 0.10);
+      // signboard with block lettering
+      x.fillStyle = Math.random() < 0.5 ? '#1b3b52' : '#8c2f22';
+      x.fillRect(sx, y0 + fh * 0.18, sw, fh * 0.20);
+      x.fillStyle = 'rgba(255,240,200,0.9)';
+      const letters = 3 + Math.floor(Math.random() * 4);
+      for (let L = 0; L < letters; L++) {
+        const lw = sw / (letters * 1.8);
+        x.fillRect(sx + 6 + L * (lw * 1.7), y0 + fh * 0.22, lw, fh * 0.12);
+      }
+      // shop opening, lit from inside
+      x.fillStyle = '#1a1c1f';
+      x.fillRect(sx + sw * 0.1, y0 + fh * 0.42, sw * 0.8, fh * 0.5);
+      if (Math.random() < 0.7) {
+        const glow = Math.random() < 0.5 ? '#ffdfae' : '#ffcf94';
+        x.fillStyle = glow;
+        x.fillRect(sx + sw * 0.14, y0 + fh * 0.46, sw * 0.72, fh * 0.38);
+        ex.fillStyle = glow;
+        ex.fillRect(sx + sw * 0.14, y0 + fh * 0.46, sw * 0.72, fh * 0.38);
+      }
+    }
+  }
+
+  // parapet coping at the top
+  x.fillStyle = 'rgba(240,236,224,0.35)'; x.fillRect(0, 0, S, 4);
+  x.fillStyle = 'rgba(24,22,20,0.35)'; x.fillRect(0, 4, S, 2);
+
   const t = new THREE.CanvasTexture(c);
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.anisotropy = 8;
@@ -338,10 +433,18 @@ function facadeTexture(wall, win, cols, rows) {
 }
 
 const buildingBuckets = [
-  { max: 13, tex: facadeTexture('#c9bda6', '#4a4d52', 3, 3), rep: [1, 1] },
-  { max: 32, tex: facadeTexture('#bfae95', '#3f444a', 5, 6), rep: [1, 1] },
-  { max: 999, tex: facadeTexture('#a9a49b', '#353a40', 7, 10), rep: [1, 1] }
+  { max: 11, rep: [1, 1], walls: ['#c9bda6', '#b7a488', '#d0c3a4'], cols: 4, rows: 3, shop: true },
+  { max: 26, rep: [1, 1], walls: ['#bfae95', '#a89b86', '#c6b79c'], cols: 5, rows: 5, shop: true },
+  { max: 48, rep: [2, 2], walls: ['#a9a49b', '#9b968c', '#b3ada1'], cols: 6, rows: 8, shop: false },
+  { max: 999, rep: [2, 3], walls: ['#9d9a92', '#8f8d88', '#a8a49a'], cols: 7, rows: 12, shop: false }
 ];
+buildingBuckets.forEach(b => {
+  b.texes = b.walls.map((w, i) => facadeTexture(w, i % 2 ? '#2a3036' : '#333a40', b.cols, b.rows, b.shop));
+  b.texes.forEach(t => {
+    t.repeat.set(b.rep[0], b.rep[1]);
+    if (t.userData.emissive) t.userData.emissive.repeat.set(b.rep[0], b.rep[1]);
+  });
+});
 
 let buildingsReady = false;
 fetch('./data/buildings-central.json').then(r => r.json()).then(data => {
@@ -350,41 +453,45 @@ fetch('./data/buildings-central.json').then(r => r.json()).then(data => {
     const reach = 0.5 * Math.hypot(w, dp);
     return Math.abs(d) - reach > 6.8;       // buildings crowd the wall, tracks stay clear
   });
-  const groups = [[], [], []];
-  for (const b of list) {
+  const groups = buildingBuckets.map(() => [[], [], []]);
+  list.forEach((b, idx) => {
     const h = b[5];
-    const gi = h < 13 ? 0 : h < 32 ? 1 : 2;
-    groups[gi].push(b);
-  }
+    const gi = h < 11 ? 0 : h < 26 ? 1 : h < 48 ? 2 : 3;
+    const vi = (Math.abs(Math.sin(idx * 91.73) * 10000) | 0) % 3;
+    groups[gi][vi].push(b);
+  });
   const dummy = new THREE.Object3D();
   const col = new THREE.Color();
-  groups.forEach((arr, gi) => {
-    if (!arr.length) return;
-    const mat = new THREE.MeshStandardMaterial({
-      map: buildingBuckets[gi].tex, roughness: 0.95, metalness: 0.02,
-      emissiveMap: buildingBuckets[gi].tex.userData.emissive,
-      emissive: new THREE.Color(0xffd9a0),
-      emissiveIntensity: TOD.lamp * 0.85
+  buildingBuckets.forEach((bucket, gi) => {
+    bucket.texes.forEach((tex, vi) => {
+      const arr = groups[gi][vi];
+      if (!arr.length) return;
+      const mat = new THREE.MeshStandardMaterial({
+        map: tex, roughness: 0.95, metalness: 0.02,
+        emissiveMap: tex.userData.emissive,
+        emissive: new THREE.Color(0xffd9a0),
+        emissiveIntensity: TOD.lamp * 0.85
+      });
+      const mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), mat, arr.length);
+      mesh.castShadow = true; mesh.receiveShadow = true;
+      arr.forEach((b, i) => {
+        const [d, sdist, w, dp, th, h] = b;
+        dummy.position.set(d, h / 2, -sdist);
+        dummy.rotation.set(0, -th, 0);
+        dummy.scale.set(w, h, dp);
+        dummy.updateMatrix();
+        mesh.setMatrixAt(i, dummy.matrix);
+        const t = Math.abs(Math.sin(i * 12.9898 + gi * 7.3 + vi * 3.1) * 43758.5453 % 1);
+        const sh = 0.80 + t * 0.40;
+        col.setRGB(sh, sh * (0.97 + t * 0.05), sh * (0.90 + t * 0.10));
+        mesh.setColorAt(i, col);
+      });
+      mesh.instanceMatrix.needsUpdate = true;
+      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+      scene.add(mesh);
     });
-    const mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), mat, arr.length);
-    mesh.castShadow = true; mesh.receiveShadow = true;
-    arr.forEach((b, i) => {
-      const [d, sdist, w, dp, th, h] = b;
-      dummy.position.set(d, h / 2, -sdist);
-      dummy.rotation.set(0, -th, 0);
-      dummy.scale.set(w, h, dp);
-      dummy.updateMatrix();
-      mesh.setMatrixAt(i, dummy.matrix);
-      const t = Math.abs(Math.sin(i * 12.9898) * 43758.5453 % 1);
-      const sh = 0.82 + t * 0.36;
-      col.setRGB(sh, sh * 0.985, sh * 0.95);
-      mesh.setColorAt(i, col);
-    });
-    mesh.instanceMatrix.needsUpdate = true;
-    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
-    scene.add(mesh);
   });
-  // street level: shopfronts and awnings under every building
+// street level: shopfronts and awnings under every building
   const shopTex = (() => {
     const c = document.createElement('canvas'); c.width = 256; c.height = 64;
     const x = c.getContext('2d');
