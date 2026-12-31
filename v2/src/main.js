@@ -36,15 +36,15 @@ const HOUR = QS.has('hour') ? parseFloat(QS.get('hour'))
 function bell(h, c, s) { const d = (h - c) / s; return Math.exp(-0.5 * d * d); }
 
 const SKY_KEYS = [
-  { h: 0.0, top: '#070c18', mid: '#131f33', bot: '#1f2b40', fog: '#16202e', sun: '#8ea6c8', sunI: 0.10, hemi: 0.50, amb: 0.34, exp: 0.98, lamp: 1.0 },
+  { h: 0.0, top: '#070c18', mid: '#131f33', bot: '#1f2b40', fog: '#16202e', sun: '#8ea6c8', sunI: 0.08, hemi: 0.32, amb: 0.18, exp: 0.90, lamp: 1.0 },
   { h: 5.0, top: '#0a1424', mid: '#1b2436', bot: '#3a3a44', fog: '#1d2431', sun: '#c98a63', sunI: 0.25, hemi: 0.30, amb: 0.14, exp: 0.80, lamp: 0.8 },
   { h: 6.5, top: '#3f6480', mid: '#b89b83', bot: '#e8b483', fog: '#c2a992', sun: '#ffb877', sunI: 1.45, hemi: 0.55, amb: 0.22, exp: 0.95, lamp: 0.35 },
   { h: 9.0, top: '#5f8aa8', mid: '#b8c4c6', bot: '#dcd6c6', fog: '#b9c3c2', sun: '#ffe6c2', sunI: 2.55, hemi: 0.85, amb: 0.30, exp: 1.02, lamp: 0.0 },
   { h: 13.0, top: '#4d86b0', mid: '#a9c2cf', bot: '#d8dcd4', fog: '#c3cdcd', sun: '#fff4dc', sunI: 3.4, hemi: 1.05, amb: 0.44, exp: 1.12, lamp: 0.0 },
   { h: 17.5, top: '#5a86a4', mid: '#c9bda6', bot: '#e6c092', fog: '#c9bda8', sun: '#ffd39a', sunI: 2.3, hemi: 0.80, amb: 0.30, exp: 1.02, lamp: 0.15 },
   { h: 19.2, top: '#33506e', mid: '#a97b68', bot: '#e0955f', fog: '#a98a76', sun: '#ff9d5c', sunI: 1.35, hemi: 0.45, amb: 0.20, exp: 0.94, lamp: 0.7 },
-  { h: 21.0, top: '#0b1526', mid: '#18263e', bot: '#314054', fog: '#18232f', sun: '#93a9c4', sunI: 0.22, hemi: 0.52, amb: 0.36, exp: 1.00, lamp: 1.0 },
-  { h: 24.0, top: '#070c18', mid: '#131f33', bot: '#1f2b40', fog: '#16202e', sun: '#8ea6c8', sunI: 0.10, hemi: 0.50, amb: 0.34, exp: 0.98, lamp: 1.0 }
+  { h: 21.0, top: '#0b1526', mid: '#18263e', bot: '#314054', fog: '#18232f', sun: '#93a9c4', sunI: 0.16, hemi: 0.34, amb: 0.19, exp: 0.92, lamp: 1.0 },
+  { h: 24.0, top: '#070c18', mid: '#131f33', bot: '#1f2b40', fog: '#16202e', sun: '#8ea6c8', sunI: 0.08, hemi: 0.32, amb: 0.18, exp: 0.90, lamp: 1.0 }
 ];
 
 function todAt(h) {
@@ -68,7 +68,15 @@ const CROWD = Math.min(1, 0.08 + 1.05 * Math.max(bell(HOUR, 8.6, 1.7), bell(HOUR
 
 /* ------------------------------------------------------------------ scene */
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 1.6));
+/* Phones are the design target, so the pixel budget is fixed rather than the
+   device ratio: a 1.4 MP cap keeps a mid-range Android GPU at 60 fps even
+   though its screen reports 2.5-3x. Desktop keeps up to 2x. */
+function pixelRatioFor(w, h) {
+  const budget = 1400000;
+  const byBudget = Math.sqrt(budget / Math.max(1, w * h));
+  return Math.max(1, Math.min(devicePixelRatio || 1, 2, byBudget));
+}
+renderer.setPixelRatio(pixelRatioFor(innerWidth, innerHeight));
 renderer.setSize(innerWidth, innerHeight);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -84,11 +92,27 @@ scene.background = FOG;
 const camera = new THREE.PerspectiveCamera(62, innerWidth / innerHeight, 0.3, 3000);
 camera.position.set(0, 3.4, 8);
 
-addEventListener('resize', () => {
+/* Portrait is the primary shape. A phone in portrait sees a tall, narrow slice of
+   the corridor, so the vertical field of view widens and the chase camera sits
+   further back and higher: the rake, both walls and the track ahead stay in frame. */
+function framing() {
+  const portrait = innerWidth / innerHeight < 0.85;
+  return portrait
+    ? { fov: 72, back: 9.0, up: 4.3, look: -20, aim: 0.95 }
+    : { fov: 62, back: 7.2, up: 3.35, look: -26, aim: 1.5 };
+}
+function applyFraming() {
+  const f = framing();
   camera.aspect = innerWidth / innerHeight;
+  camera.fov = f.fov;
   camera.updateProjectionMatrix();
+  renderer.setPixelRatio(pixelRatioFor(innerWidth, innerHeight));
   renderer.setSize(innerWidth, innerHeight);
-});
+}
+applyFraming();
+addEventListener('resize', applyFraming);
+addEventListener('orientationchange', () => setTimeout(applyFraming, 150));
+if (window.visualViewport) visualViewport.addEventListener('resize', applyFraming);
 
 /* ------------------------------------------------------------------ light */
 const hemi = new THREE.HemisphereLight(0xd6e6ee, 0x554b40, TOD.hemi);
@@ -121,8 +145,8 @@ const skyMat = new THREE.ShaderMaterial({
       vec3 c = mix(bot, mid, smoothstep(-0.02, 0.30, h));
       c = mix(haze, c, smoothstep(0.0, 0.12, h));
       // sodium skyglow: the whole city throws an orange dome up over the rooflines
-      c += vec3(0.66, 0.34, 0.12) * (exp(-max(h, 0.0) * 4.6) * glow) * 1.05;
-      c += vec3(0.30, 0.20, 0.12) * (exp(-max(h, 0.0) * 1.4) * glow) * 0.35;
+      c += vec3(0.78, 0.40, 0.14) * (exp(-max(h, 0.0) * 7.0) * glow) * 1.25;
+      c += vec3(0.20, 0.13, 0.08) * (exp(-max(h, 0.0) * 3.2) * glow) * 0.16;
       c = mix(c, top, smoothstep(0.22, 0.80, h));
       gl_FragColor = vec4(c, 1.0); }`
 });
@@ -643,7 +667,7 @@ const COACH_L = 20.5, COACH_W = 3.05, COACH_H = 4.0;
 const bodyMat = new THREE.MeshStandardMaterial({ color: 0x7b2b3d, roughness: 0.55, metalness: 0.15 });
 const bandMat = new THREE.MeshStandardMaterial({ color: 0xe4cf94, roughness: 0.6 });
 const glassMat = new THREE.MeshStandardMaterial({ color: 0x101820, roughness: 0.25, metalness: 0.5,
-  emissive: new THREE.Color(0xffe0ae), emissiveIntensity: TOD.lamp * 1.15 });
+  emissive: new THREE.Color(0xffe0ae), emissiveIntensity: TOD.lamp * 0.7 });
 const roofMat = new THREE.MeshStandardMaterial({ color: 0x585a5e, roughness: 0.8 });
 const peopleColors = [0xd9d2c3, 0x2f6f8f, 0xb8452f, 0x6b7f4a, 0xd0a13c, 0x4a4a6a, 0x8d2b2b, 0x2b5d6b];
 
@@ -968,8 +992,38 @@ addEventListener('keydown', e => { keys[e.code] = true; if (e.code === 'Space') 
 addEventListener('keyup', e => { keys[e.code] = false; });
 
 let camYaw = 0, camPitch = 0, dragging = false, lastX = 0, lastY = 0;
-renderer.domElement.addEventListener('pointerdown', e => { dragging = true; lastX = e.clientX; lastY = e.clientY; });
-addEventListener('pointerup', () => dragging = false);
+let touchActive = false, touchX0 = 0, touchY0 = 0;
+
+/* one place where movement is triggered, so keys and swipes behave identically */
+function changeLane(dir) { state.lane = Math.max(0, Math.min(2, state.lane + dir)); }
+function doJump() { if (state.y <= 0.001) { state.vy = 7.4; state.y = 0.01; } }
+function doDuck() { state.slide = 1; }
+function dismissHint() {
+  const h = document.getElementById('hint');
+  if (h && !h.classList.contains('gone')) h.classList.add('gone');
+}
+
+renderer.domElement.addEventListener('pointerdown', e => {
+  dismissHint();
+  if (e.pointerType === 'touch') {
+    touchActive = true; touchX0 = e.clientX; touchY0 = e.clientY; dragging = false;
+  } else {
+    dragging = true; lastX = e.clientX; lastY = e.clientY;
+  }
+});
+addEventListener('pointerup', e => {
+  if (e.pointerType === 'touch' && touchActive) {
+    touchActive = false;
+    const dx = e.clientX - touchX0, dy = e.clientY - touchY0;
+    const ax = Math.abs(dx), ay = Math.abs(dy);
+    if (ax < 22 && ay < 22) doJump();                 // tap: jump
+    else if (ax > ay) changeLane(dx > 0 ? 1 : -1);     // sideways: change line
+    else if (dy < 0) doJump();                         // up: jump
+    else doDuck();                                     // down: duck under
+  }
+  dragging = false;
+});
+addEventListener('pointercancel', () => { dragging = false; touchActive = false; });
 addEventListener('pointermove', e => {
   if (!dragging) return;
   camYaw -= (e.clientX - lastX) * 0.0035;
@@ -987,13 +1041,14 @@ let hudTick = 0;
 let firstFrame = true;
 
 function chasePos() {
-  return new THREE.Vector3(state.x + Math.sin(camYaw) * 7.2, 3.35 + camPitch * 4, -state.s + Math.cos(camYaw) * 7.2);
+  const f = framing();
+  return new THREE.Vector3(state.x + Math.sin(camYaw) * f.back, f.up + camPitch * 4, -state.s + Math.cos(camYaw) * f.back);
 }
 if (WARP > 0) {
   for (let i = 0; i < WARP * 60; i++) { state.s += state.speed * (1 / 60); state.phase += (1 / 60) * 9; }
 }
 camera.position.copy(chasePos());
-camera.lookAt(state.x * 0.6, 1.5, -state.s - 26);
+camera.lookAt(state.x * 0.6, framing().aim, -state.s + framing().look);
 
 function nearestStation(s) {
   let best = STATIONS[0], bd = Infinity;
@@ -1010,20 +1065,20 @@ function animate() {
   state.speed += (target - state.speed) * Math.min(1, dt * 2.2);
   state.s += state.speed * dt;
 
-  if (keys['KeyA'] || keys['ArrowLeft']) { state.lane = Math.max(0, state.lane - 1); keys['KeyA'] = keys['ArrowLeft'] = false; }
-  if (keys['KeyD'] || keys['ArrowRight']) { state.lane = Math.min(2, state.lane + 1); keys['KeyD'] = keys['ArrowRight'] = false; }
+  if (keys['KeyA'] || keys['ArrowLeft']) { changeLane(-1); keys['KeyA'] = keys['ArrowLeft'] = false; }
+  if (keys['KeyD'] || keys['ArrowRight']) { changeLane(1); keys['KeyD'] = keys['ArrowRight'] = false; }
+  if (keys['KeyS'] || keys['ArrowDown']) { doDuck(); keys['KeyS'] = keys['ArrowDown'] = false; }
 
   const tx = LANES[state.lane];
   state.x += (tx - state.x) * Math.min(1, dt * 8);
 
-  if ((keys['Space'] || keys['KeyW'] || keys['ArrowUp']) && state.y <= 0.001) {
-    state.vy = 7.4; state.y = 0.01;
-  }
+  if (keys['Space'] || keys['KeyW'] || keys['ArrowUp']) doJump();
   state.y += state.vy * dt;
   state.vy -= 22 * dt;
   if (state.y < 0) { state.y = 0; state.vy = 0; }
 
-  runner.position.set(state.x, state.y, -state.s);
+  if (state.slide > 0) state.slide = Math.max(0, state.slide - dt * 2.0);
+  runner.position.set(state.x, state.y - state.slide * 0.42, -state.s);
   runner.rotation.z = (tx - state.x) * 0.12;
   legL.rotation.x = Math.sin(state.phase) * 0.9;
   legR.rotation.x = -Math.sin(state.phase) * 0.9;
@@ -1038,7 +1093,7 @@ function animate() {
   const cz = -state.s + Math.cos(cy) * back;
   if (firstFrame) { camera.position.set(cx, up + camPitch * 4, cz); firstFrame = false; }
   else camera.position.lerp(new THREE.Vector3(cx, up + state.y * 0.5 + camPitch * 4, cz), Math.min(1, dt * 6));
-  camera.lookAt(state.x * 0.6, 1.5 + state.y * 0.4, -state.s - 26);
+  camera.lookAt(state.x * 0.6, framing().aim + state.y * 0.4, -state.s + framing().look);
 
   const az = (HOUR - 6) / 12 * Math.PI;
   const elev = Math.max(0.06, Math.sin(az));
@@ -1054,7 +1109,7 @@ function animate() {
     near.forEach((n, k) => {
       const p = lampPositions[n[1]];
       movingLamps[k].position.set(p[0] * 0.82, 6.6, p[1]);
-      movingLamps[k].intensity = TOD.lamp * 70;
+      movingLamps[k].intensity = TOD.lamp * 42;
     });
   } else {
     movingLamps.forEach(l => l.intensity = 0);
