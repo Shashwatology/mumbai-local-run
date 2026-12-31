@@ -346,7 +346,7 @@ scene.add(ground);
    corridor dark between the lamp pools */
 const ballastMat = new THREE.MeshStandardMaterial({
   map: ballastTex, roughness: 1,
-  color: new THREE.Color().setScalar(0.30 + 0.70 * (1 - TOD.lamp))
+  color: new THREE.Color().setScalar(0.10 + 0.90 * (1 - TOD.lamp))
 });
 const ballast = new THREE.Mesh(new THREE.PlaneGeometry(27, 6000), ballastMat);
 ballast.rotation.x = -Math.PI / 2;
@@ -862,13 +862,13 @@ const poolTex = (() => {
 })();
 const poolMat = new THREE.MeshBasicMaterial({
   map: poolTex, transparent: true, blending: THREE.AdditiveBlending,
-  depthWrite: false, opacity: Math.min(1, TOD.lamp * 1.15)
+  depthWrite: false, opacity: Math.min(1, TOD.lamp * 0.5)
 });
-const poolGeo = new THREE.PlaneGeometry(24, 24);
+const poolGeo = new THREE.PlaneGeometry(17, 17);
 const pools = new THREE.InstancedMesh(poolGeo, poolMat, lampPositions.length);
 const haloMat = new THREE.MeshBasicMaterial({
   map: poolTex, transparent: true, blending: THREE.AdditiveBlending,
-  depthWrite: false, opacity: Math.min(1, 0.10 + TOD.lamp * 0.62)
+  depthWrite: false, opacity: Math.min(1, 0.06 + TOD.lamp * 0.45)
 });
 const halos = new THREE.InstancedMesh(new THREE.PlaneGeometry(9.5, 9.5), haloMat, lampPositions.length);
 {
@@ -887,7 +887,7 @@ const halos = new THREE.InstancedMesh(new THREE.PlaneGeometry(9.5, 9.5), haloMat
 
 /* three moving point lights so the nearest lamps actually light the ground */
 const movingLamps = [0, 1, 2].map(() => {
-  const l = new THREE.PointLight(0xffb066, 0, 34, 2);
+  const l = new THREE.PointLight(0xffb066, 0, 19, 2.2);
   scene.add(l); return l;
 });
 
@@ -992,7 +992,7 @@ const rake1 = makeRake(12, -(START_S + 34), LANES[0]);
 scene.add(rake1);
 
 /* headlight: the nearest rake throws a beam down the track at night */
-const headlight = new THREE.SpotLight(0xfff0cf, 0, 120, 0.42, 0.55, 1.0);
+const headlight = new THREE.SpotLight(0xfff0cf, 0, 70, 0.30, 0.6, 1.4);
 headlight.position.set(LANES[0], 3.05, rake1.position.z + 0.8);
 headlight.target.position.set(LANES[0], 0.4, rake1.position.z + 70);
 scene.add(headlight, headlight.target);
@@ -1357,13 +1357,13 @@ function animate() {
       .slice(0, 3);
     near.forEach((n, k) => {
       const p = lampPositions[n[1]];
-      movingLamps[k].position.set(p[0] * 0.82, 6.6, p[1]);
-      movingLamps[k].intensity = TOD.lamp * 26;
+      movingLamps[k].position.set(p[0] * 0.82, 6.1, p[1]);
+      movingLamps[k].intensity = TOD.lamp * 15;
     });
   } else {
     movingLamps.forEach(l => l.intensity = 0);
   }
-  headlight.intensity = TOD.lamp * 300;
+  headlight.intensity = TOD.lamp * 55;
 
   for (const puff of steamPuffs) {
     const u = puff.userData;
