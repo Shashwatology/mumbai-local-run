@@ -1198,35 +1198,81 @@ vadaPavStall(9.4, -(START_S + 26));
 
 /* ------------------------------------------------------------------ player */
 const runner = new THREE.Group();
+/* A silhouette built from tapered limbs and pivots at the joints, not a stack of
+   capsules: hip and shoulder groups so the swing reads as a run rather than a
+   rock, a kurta that flares at the hem, and a backpack with straps. */
 const skin = new THREE.MeshStandardMaterial({ color: 0x8a5a3b, roughness: 0.85 });
 const shirt = new THREE.MeshStandardMaterial({ color: 0x2f6f8f, roughness: 0.9 });
+const shirtDark = new THREE.MeshStandardMaterial({ color: 0x255a75, roughness: 0.92 });
 const pant = new THREE.MeshStandardMaterial({ color: 0x26303c, roughness: 0.95 });
 const shoe = new THREE.MeshStandardMaterial({ color: 0xe8e2d4, roughness: 0.9 });
 const bagMat = new THREE.MeshStandardMaterial({ color: 0x7c3f2a, roughness: 0.9 });
 
-const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.26, 0.5, 4, 8), shirt);
-torso.position.y = 1.12; torso.castShadow = true; runner.add(torso);
-const head = new THREE.Mesh(new THREE.SphereGeometry(0.19, 12, 10), skin);
-head.position.y = 1.62; head.castShadow = true; runner.add(head);
-const hair = new THREE.Mesh(new THREE.SphereGeometry(0.2, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.55),
-  new THREE.MeshStandardMaterial({ color: 0x141018, roughness: 1 }));
-hair.position.y = 1.64; runner.add(hair);
-const bag = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.52, 0.26), bagMat);
-bag.position.set(0, 1.18, 0.24); bag.castShadow = true; runner.add(bag);
+// torso: a kurta that is wider at the shoulders and flares slightly at the hem
+const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.23, 0.62, 12), shirt);
+torso.position.y = 1.18;
+torso.castShadow = true;
+runner.add(torso);
+const hem = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.27, 0.16, 12), shirtDark);
+hem.position.y = 0.90; runner.add(hem);
 
-const armL = new THREE.Mesh(new THREE.CapsuleGeometry(0.075, 0.42, 3, 6), shirt);
-const armR = armL.clone();
-armL.position.set(-0.33, 1.16, 0); armR.position.set(0.33, 1.16, 0);
+// neck and head
+const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.09, 0.12, 8), skin);
+neck.position.y = 1.53; runner.add(neck);
+const head = new THREE.Mesh(new THREE.SphereGeometry(0.17, 14, 12), skin);
+head.scale.set(0.92, 1.05, 0.95);
+head.position.y = 1.66; head.castShadow = true; runner.add(head);
+const hair = new THREE.Mesh(new THREE.SphereGeometry(0.175, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.6),
+  new THREE.MeshStandardMaterial({ color: 0x141018, roughness: 1 }));
+hair.scale.set(0.94, 1.02, 0.98);
+hair.position.y = 1.68; runner.add(hair);
+
+// backpack: body, lid and two straps over the shoulders
+const bag = new THREE.Group();
+const bagBody = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.46, 0.22), bagMat);
+bagBody.castShadow = true; bag.add(bagBody);
+const bagLid = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.12, 0.2),
+  new THREE.MeshStandardMaterial({ color: 0x5f2f1f, roughness: 0.92 }));
+bagLid.position.y = 0.24; bag.add(bagLid);
+for (const sx of [-0.13, 0.13]) {
+  const strap = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.4, 0.06), bagLid.material);
+  strap.position.set(sx, 0.05, -0.16); bag.add(strap);
+}
+bag.position.set(0, 1.2, 0.22);
+runner.add(bag);
+
+// arms: shoulder pivot, upper arm, forearm, hand
+function makeArm(side) {
+  const g = new THREE.Group();
+  const upper = new THREE.Mesh(new THREE.CapsuleGeometry(0.062, 0.24, 3, 8), shirt);
+  upper.position.y = -0.16; g.add(upper);
+  const fore = new THREE.Mesh(new THREE.CapsuleGeometry(0.052, 0.22, 3, 8), skin);
+  fore.position.y = -0.46; g.add(fore);
+  const hand = new THREE.Mesh(new THREE.SphereGeometry(0.055, 8, 6), skin);
+  hand.position.y = -0.60; g.add(hand);
+  g.position.set(side * 0.30, 1.42, 0);
+  g.traverse(o => { if (o.isMesh) o.castShadow = true; });
+  return g;
+}
+const armL = makeArm(-1), armR = makeArm(1);
 runner.add(armL, armR);
 
-const legL = new THREE.Mesh(new THREE.CapsuleGeometry(0.095, 0.5, 3, 6), pant);
-const legR = legL.clone();
-legL.position.set(-0.13, 0.52, 0); legR.position.set(0.13, 0.52, 0);
+// legs: hip pivot, thigh, shin, shoe
+function makeLeg(side) {
+  const g = new THREE.Group();
+  const thigh = new THREE.Mesh(new THREE.CapsuleGeometry(0.085, 0.30, 3, 8), pant);
+  thigh.position.y = -0.23; g.add(thigh);
+  const shin = new THREE.Mesh(new THREE.CapsuleGeometry(0.068, 0.32, 3, 8), pant);
+  shin.position.y = -0.64; g.add(shin);
+  const boot = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.09, 0.26), shoe);
+  boot.position.set(0, -0.90, 0.05); g.add(boot);
+  g.position.set(side * 0.12, 0.95, 0);
+  g.traverse(o => { if (o.isMesh) o.castShadow = true; });
+  return g;
+}
+const legL = makeLeg(-1), legR = makeLeg(1);
 runner.add(legL, legR);
-const shoeL = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.1, 0.28), shoe);
-const shoeR = shoeL.clone();
-shoeL.position.set(-0.13, 0.06, 0.04); shoeR.position.set(0.13, 0.06, 0.04);
-runner.add(shoeL, shoeR);
+const shoeL = legL.children[2], shoeR = legR.children[2];
 
 runner.position.set(0, 0, 0);
 scene.add(runner);
@@ -1329,7 +1375,7 @@ function animate() {
   legR.rotation.x = -Math.sin(state.phase) * 0.9;
   armL.rotation.x = -Math.sin(state.phase) * 0.75;
   armR.rotation.x = Math.sin(state.phase) * 0.75;
-  torso.position.y = 1.12 + Math.abs(Math.sin(state.phase * 2)) * 0.035;
+  torso.position.y = 1.18 + Math.abs(Math.sin(state.phase * 2)) * 0.03;
 
   // camera: chase with a little look-around
   const back = 7.2, up = 3.3;
