@@ -36,15 +36,15 @@ const HOUR = QS.has('hour') ? parseFloat(QS.get('hour'))
 function bell(h, c, s) { const d = (h - c) / s; return Math.exp(-0.5 * d * d); }
 
 const SKY_KEYS = [
-  { h: 0.0, top: '#070c18', mid: '#111c2e', bot: '#1d283c', fog: '#121a28', sun: '#8ea6c8', sunI: 0.08, hemi: 0.34, amb: 0.22, exp: 0.88, lamp: 1.0 },
+  { h: 0.0, top: '#070c18', mid: '#131f33', bot: '#1f2b40', fog: '#16202e', sun: '#8ea6c8', sunI: 0.10, hemi: 0.50, amb: 0.34, exp: 0.98, lamp: 1.0 },
   { h: 5.0, top: '#0a1424', mid: '#1b2436', bot: '#3a3a44', fog: '#1d2431', sun: '#c98a63', sunI: 0.25, hemi: 0.30, amb: 0.14, exp: 0.80, lamp: 0.8 },
   { h: 6.5, top: '#3f6480', mid: '#b89b83', bot: '#e8b483', fog: '#c2a992', sun: '#ffb877', sunI: 1.45, hemi: 0.55, amb: 0.22, exp: 0.95, lamp: 0.35 },
   { h: 9.0, top: '#5f8aa8', mid: '#b8c4c6', bot: '#dcd6c6', fog: '#b9c3c2', sun: '#ffe6c2', sunI: 2.55, hemi: 0.85, amb: 0.30, exp: 1.02, lamp: 0.0 },
   { h: 13.0, top: '#4d86b0', mid: '#a9c2cf', bot: '#d8dcd4', fog: '#c3cdcd', sun: '#fff4dc', sunI: 2.9, hemi: 0.95, amb: 0.34, exp: 1.05, lamp: 0.0 },
   { h: 17.5, top: '#5a86a4', mid: '#c9bda6', bot: '#e6c092', fog: '#c9bda8', sun: '#ffd39a', sunI: 2.3, hemi: 0.80, amb: 0.30, exp: 1.02, lamp: 0.15 },
   { h: 19.2, top: '#33506e', mid: '#a97b68', bot: '#e0955f', fog: '#a98a76', sun: '#ff9d5c', sunI: 1.35, hemi: 0.45, amb: 0.20, exp: 0.94, lamp: 0.7 },
-  { h: 21.0, top: '#0a1322', mid: '#16233a', bot: '#2c3a4c', fog: '#16202e', sun: '#93a9c4', sunI: 0.18, hemi: 0.36, amb: 0.24, exp: 0.90, lamp: 1.0 },
-  { h: 24.0, top: '#070c18', mid: '#111c2e', bot: '#1d283c', fog: '#121a28', sun: '#8ea6c8', sunI: 0.08, hemi: 0.34, amb: 0.22, exp: 0.88, lamp: 1.0 }
+  { h: 21.0, top: '#0b1526', mid: '#18263e', bot: '#314054', fog: '#18232f', sun: '#93a9c4', sunI: 0.22, hemi: 0.52, amb: 0.36, exp: 1.00, lamp: 1.0 },
+  { h: 24.0, top: '#070c18', mid: '#131f33', bot: '#1f2b40', fog: '#16202e', sun: '#8ea6c8', sunI: 0.10, hemi: 0.50, amb: 0.34, exp: 0.98, lamp: 1.0 }
 ];
 
 function todAt(h) {
@@ -111,14 +111,19 @@ const skyMat = new THREE.ShaderMaterial({
   uniforms: {
     top: { value: TOD.top },
     mid: { value: TOD.mid },
-    bot: { value: TOD.bot }
+    bot: { value: TOD.bot },
+    haze: { value: TOD.bot.clone().multiplyScalar(1.5) },
+    glow: { value: TOD.lamp }
   },
   vertexShader: `varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
-  fragmentShader: `varying vec3 vP; uniform vec3 top; uniform vec3 mid; uniform vec3 bot;
+  fragmentShader: `varying vec3 vP; uniform vec3 top; uniform vec3 mid; uniform vec3 bot; uniform vec3 haze; uniform float glow;
     void main(){ float h = normalize(vP).y;
       vec3 c = mix(bot, mid, smoothstep(-0.02, 0.30, h));
-      c = mix(vec3(0.93,0.86,0.76), c, smoothstep(0.0, 0.10, h));
-      c = mix(c, top, smoothstep(0.18, 0.75, h));
+      c = mix(haze, c, smoothstep(0.0, 0.12, h));
+      // sodium skyglow: the whole city throws an orange dome up over the rooflines
+      c += vec3(0.66, 0.34, 0.12) * (exp(-max(h, 0.0) * 4.6) * glow) * 1.05;
+      c += vec3(0.30, 0.20, 0.12) * (exp(-max(h, 0.0) * 1.4) * glow) * 0.35;
+      c = mix(c, top, smoothstep(0.22, 0.80, h));
       gl_FragColor = vec4(c, 1.0); }`
 });
 scene.add(new THREE.Mesh(skyGeo, skyMat));
@@ -252,6 +257,9 @@ scene.add(sleepers);
 function chawlTexture() {
   const c = document.createElement('canvas'); c.width = 256; c.height = 256;
   const x = c.getContext('2d');
+  const em = document.createElement('canvas'); em.width = 256; em.height = 256;
+  const ex = em.getContext('2d');
+  ex.fillStyle = '#000'; ex.fillRect(0, 0, 256, 256);
   x.fillStyle = '#c9bda2'; x.fillRect(0, 0, 256, 256);
   const floors = 4, bays = 5;
   const fh = 256 / floors, bw = 256 / bays;
@@ -263,8 +271,13 @@ function chawlTexture() {
       // window with a frame
       x.fillStyle = '#5a5147';
       x.fillRect(b * bw + bw * 0.16, f * fh + fh * 0.22, bw * 0.68, fh * 0.44);
-      x.fillStyle = Math.random() < 0.18 ? '#f0d49a' : '#20262e';
+      const litWin = Math.random() < 0.34;
+      x.fillStyle = litWin ? (Math.random() < 0.5 ? '#f6d79c' : '#e8b070') : '#20262e';
       x.fillRect(b * bw + bw * 0.21, f * fh + fh * 0.26, bw * 0.58, fh * 0.36);
+      if (litWin) {
+        ex.fillStyle = Math.random() < 0.5 ? '#ffdca2' : '#f0b070';
+        ex.fillRect(b * bw + bw * 0.21, f * fh + fh * 0.26, bw * 0.58, fh * 0.36);
+      }
       // balcony slab + railing
       if (f < floors - 1) {
         x.fillStyle = 'rgba(90,80,70,0.85)';
@@ -281,6 +294,10 @@ function chawlTexture() {
   const t = new THREE.CanvasTexture(c);
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+  const et = new THREE.CanvasTexture(em);
+  et.wrapS = et.wrapT = THREE.RepeatWrapping;
+  et.colorSpace = THREE.SRGBColorSpace;
+  t.userData.emissive = et;
   return t;
 }
 
@@ -470,18 +487,27 @@ const poolTex = (() => {
 })();
 const poolMat = new THREE.MeshBasicMaterial({
   map: poolTex, transparent: true, blending: THREE.AdditiveBlending,
-  depthWrite: false, opacity: TOD.lamp * 0.85
+  depthWrite: false, opacity: Math.min(1, TOD.lamp * 1.15)
 });
-const poolGeo = new THREE.PlaneGeometry(18, 18);
+const poolGeo = new THREE.PlaneGeometry(24, 24);
 const pools = new THREE.InstancedMesh(poolGeo, poolMat, lampPositions.length);
+const haloMat = new THREE.MeshBasicMaterial({
+  map: poolTex, transparent: true, blending: THREE.AdditiveBlending,
+  depthWrite: false, opacity: Math.min(1, 0.10 + TOD.lamp * 0.62)
+});
+const halos = new THREE.InstancedMesh(new THREE.PlaneGeometry(9.5, 9.5), haloMat, lampPositions.length);
 {
   const dm = new THREE.Object3D();
   lampPositions.forEach(([x, z], i) => {
     dm.position.set(x, 0.05, z); dm.rotation.set(-Math.PI / 2, 0, 0);
     dm.updateMatrix(); pools.setMatrixAt(i, dm.matrix);
+    dm.position.set(x, 7.2, z); dm.rotation.set(0, 0, 0);
+    dm.updateMatrix(); halos.setMatrixAt(i, dm.matrix);
   });
   pools.instanceMatrix.needsUpdate = true;
-  scene.add(pools);
+  halos.instanceMatrix.needsUpdate = true;
+  halos.frustumCulled = false;
+  scene.add(pools, halos);
 }
 
 /* three moving point lights so the nearest lamps actually light the ground */
@@ -509,7 +535,8 @@ function person(color) {
 const COACH_L = 20.5, COACH_W = 3.05, COACH_H = 4.0;
 const bodyMat = new THREE.MeshStandardMaterial({ color: 0x7b2b3d, roughness: 0.55, metalness: 0.15 });
 const bandMat = new THREE.MeshStandardMaterial({ color: 0xe4cf94, roughness: 0.6 });
-const glassMat = new THREE.MeshStandardMaterial({ color: 0x101820, roughness: 0.25, metalness: 0.5 });
+const glassMat = new THREE.MeshStandardMaterial({ color: 0x101820, roughness: 0.25, metalness: 0.5,
+  emissive: new THREE.Color(0xffe0ae), emissiveIntensity: TOD.lamp * 1.15 });
 const roofMat = new THREE.MeshStandardMaterial({ color: 0x585a5e, roughness: 0.8 });
 const peopleColors = [0xd9d2c3, 0x2f6f8f, 0xb8452f, 0x6b7f4a, 0xd0a13c, 0x4a4a6a, 0x8d2b2b, 0x2b5d6b];
 
@@ -588,6 +615,23 @@ function makeRake(coaches, z0, x) {
 
 const rake1 = makeRake(12, -(START_S + 34), LANES[0]);
 scene.add(rake1);
+
+/* headlight: the nearest rake throws a beam down the track at night */
+const headlight = new THREE.SpotLight(0xfff0cf, 0, 120, 0.42, 0.55, 1.0);
+headlight.position.set(LANES[0], 3.05, rake1.position.z + 0.8);
+headlight.target.position.set(LANES[0], 0.4, rake1.position.z + 70);
+scene.add(headlight, headlight.target);
+const headlightGlow = new THREE.Mesh(new THREE.PlaneGeometry(7, 7),
+  new THREE.MeshBasicMaterial({ map: poolTex, transparent: true, blending: THREE.AdditiveBlending,
+    depthWrite: false, opacity: TOD.lamp * 0.9 }));
+headlightGlow.position.set(LANES[0], 3.05, rake1.position.z + 1.1);
+scene.add(headlightGlow);
+const lensMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0xfff3d6).multiplyScalar(0.25 + TOD.lamp * 2.2) });
+for (const dx of [-0.85, 0.85]) {
+  const lens = new THREE.Mesh(new THREE.CircleGeometry(0.26, 10), lensMat);
+  lens.position.set(LANES[0] + dx, 2.55, rake1.position.z + 0.72);
+  scene.add(lens);
+}
 for (let i = 0; i < 8; i++) {
   const r = makeRake(12, -(START_S + 600 + i * 640), i % 2 ? LANES[2] : LANES[0]);
   if (i % 2) r.rotation.y = Math.PI;
@@ -679,8 +723,11 @@ function makeStation(s, dv, en) {
       rows.push([side, z, 7 + Math.random() * 9, 7 + Math.random() * 9]);
     }
   }
+  const chawlTex = chawlTexture();
   const mesh = new THREE.InstancedMesh(geo,
-    new THREE.MeshStandardMaterial({ map: chawlTexture(), roughness: 0.95 }), rows.length);
+    new THREE.MeshStandardMaterial({ map: chawlTex, roughness: 0.95,
+      emissiveMap: chawlTex.userData.emissive, emissive: new THREE.Color(0xffcf92),
+      emissiveIntensity: TOD.lamp * 1.05 }), rows.length);
   mesh.castShadow = true; mesh.receiveShadow = true;
   const d = new THREE.Object3D(); const c = new THREE.Color();
   rows.forEach((r, i) => {
@@ -900,11 +947,12 @@ function animate() {
     near.forEach((n, k) => {
       const p = lampPositions[n[1]];
       movingLamps[k].position.set(p[0] * 0.82, 6.6, p[1]);
-      movingLamps[k].intensity = TOD.lamp * 42;
+      movingLamps[k].intensity = TOD.lamp * 70;
     });
   } else {
     movingLamps.forEach(l => l.intensity = 0);
   }
+  headlight.intensity = TOD.lamp * 300;
 
   for (const puff of steamPuffs) {
     const u = puff.userData;
