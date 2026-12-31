@@ -424,6 +424,72 @@ fetch('./data/buildings-central.json').then(r => r.json()).then(data => {
   document.getElementById('load').textContent = 'OSM extract failed: ' + e.message;
 });
 
+
+/* ------------------------------------------------------------------ sodium lamps */
+const LAMP_SPACING = 34;
+const lampCount = Math.floor(1500 / LAMP_SPACING) * 2;
+const lampPostGeo = new THREE.CylinderGeometry(0.075, 0.11, 7.2, 8);
+const lampHeadGeo = new THREE.SphereGeometry(0.3, 8, 6);
+const lampPostMat = new THREE.MeshStandardMaterial({ color: 0x2a2e33, roughness: 0.8, metalness: 0.3 });
+const lampHeadMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0xffb35c).multiplyScalar(0.2 + TOD.lamp * 1.6) });
+const lampPosts = new THREE.InstancedMesh(lampPostGeo, lampPostMat, lampCount);
+const lampHeads = new THREE.InstancedMesh(lampHeadGeo, lampHeadMat, lampCount);
+lampPosts.castShadow = true;
+const lampPositions = [];
+{
+  const dm = new THREE.Object3D();
+  let i = 0;
+  for (let side = -1; side <= 1; side += 2) {
+    for (let z = 20; z < 1500; z += LAMP_SPACING) {
+      if (i >= lampCount) break;
+      const x = side * 9.7;
+      dm.position.set(x, 3.6, -z); dm.rotation.set(0, 0, 0); dm.scale.set(1, 1, 1);
+      dm.updateMatrix(); lampPosts.setMatrixAt(i, dm.matrix);
+      dm.position.set(x, 7.15, -z);
+      dm.updateMatrix(); lampHeads.setMatrixAt(i, dm.matrix);
+      lampPositions.push([x, -z]);
+      i++;
+    }
+  }
+  lampPosts.count = i; lampHeads.count = i;
+  lampPosts.instanceMatrix.needsUpdate = true;
+  lampHeads.instanceMatrix.needsUpdate = true;
+  scene.add(lampPosts, lampHeads);
+}
+
+/* pools of light on the ground under each lamp */
+const poolTex = (() => {
+  const c = document.createElement('canvas'); c.width = c.height = 128;
+  const x = c.getContext('2d');
+  const g = x.createRadialGradient(64, 64, 2, 64, 64, 62);
+  g.addColorStop(0, 'rgba(255,190,110,0.85)');
+  g.addColorStop(0.45, 'rgba(255,170,90,0.28)');
+  g.addColorStop(1, 'rgba(255,160,80,0)');
+  x.fillStyle = g; x.fillRect(0, 0, 128, 128);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+})();
+const poolMat = new THREE.MeshBasicMaterial({
+  map: poolTex, transparent: true, blending: THREE.AdditiveBlending,
+  depthWrite: false, opacity: TOD.lamp * 0.85
+});
+const poolGeo = new THREE.PlaneGeometry(18, 18);
+const pools = new THREE.InstancedMesh(poolGeo, poolMat, lampPositions.length);
+{
+  const dm = new THREE.Object3D();
+  lampPositions.forEach(([x, z], i) => {
+    dm.position.set(x, 0.05, z); dm.rotation.set(-Math.PI / 2, 0, 0);
+    dm.updateMatrix(); pools.setMatrixAt(i, dm.matrix);
+  });
+  pools.instanceMatrix.needsUpdate = true;
+  scene.add(pools);
+}
+
+/* three moving point lights so the nearest lamps actually light the ground */
+const movingLamps = [0, 1, 2].map(() => {
+  const l = new THREE.PointLight(0xffb066, 0, 34, 2);
+  scene.add(l); return l;
+});
+
 /* ------------------------------------------------------------------ rake */
 function person(color) {
   const g = new THREE.Group();
@@ -825,6 +891,20 @@ function animate() {
   sun.position.set(state.x + Math.cos(az) * 120, elev * 130, -state.s - Math.sin(az) * 70);
   sun.target.position.set(state.x, 0, -state.s - 45);
   sun.target.updateMatrixWorld();
+
+  if (TOD.lamp > 0.02) {
+    const near = lampPositions
+      .map((p, i) => [Math.abs(-p[1] - state.s), i])
+      .sort((a, b) => a[0] - b[0])
+      .slice(0, 3);
+    near.forEach((n, k) => {
+      const p = lampPositions[n[1]];
+      movingLamps[k].position.set(p[0] * 0.82, 6.6, p[1]);
+      movingLamps[k].intensity = TOD.lamp * 42;
+    });
+  } else {
+    movingLamps.forEach(l => l.intensity = 0);
+  }
 
   for (const puff of steamPuffs) {
     const u = puff.userData;
