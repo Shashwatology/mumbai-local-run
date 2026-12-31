@@ -109,6 +109,118 @@ function applyFraming() {
   renderer.setPixelRatio(pixelRatioFor(innerWidth, innerHeight));
   renderer.setSize(innerWidth, innerHeight);
 }
+
+/* ------------------------------------------------------------------ post pass
+   The scene renders into a target, then a full-screen pass treats it like film:
+   depth of field down the corridor, restrained bloom on the lamps, a grade with
+   warm shadows and slightly cool highlights, edge-only chromatic aberration,
+   a soft vignette and animated grain that sits heavier in the shadows. */
+const dbSize = new THREE.Vector2();
+renderer.getDrawingBufferSize(dbSize);
+const depthTex = new THREE.DepthTexture(dbSize.x, dbSize.y);
+depthTex.type = THREE.UnsignedIntType;
+const sceneTarget = new THREE.WebGLRenderTarget(dbSize.x, dbSize.y, {
+  minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter,
+  depthBuffer: true, depthTexture: depthTex
+});
+sceneTarget.texture.colorSpace = THREE.SRGBColorSpace;
+
+const postScene = new THREE.Scene();
+const postCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+const postMat = new THREE.ShaderMaterial({
+  uniforms: {
+    tDiffuse: { value: sceneTarget.texture },
+    tDepth: { value: depthTex },
+    res: { value: new THREE.Vector2(dbSize.x, dbSize.y) },
+    time: { value: 0 },
+    near: { value: camera.near },
+    far: { value: camera.far },
+    focus: { value: 11.0 },
+    bloom: { value: 0.5 },
+    grain: { value: 0.055 },
+    vig: { value: 0.5 }
+  },
+  vertexShader: `varying vec2 vUv;
+    void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`,
+  fragmentShader: `
+    precision highp float;
+    varying vec2 vUv;
+    uniform sampler2D tDiffuse;
+    uniform sampler2D tDepth;
+    uniform vec2 res;
+    uniform float time, near, far, focus, bloom, grain, vig;
+
+    float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+
+    float viewDistance(vec2 uv){
+      float d = texture2D(tDepth, uv).x;
+      float z = d * 2.0 - 1.0;
+      return (2.0 * near * far) / (far + near - z * (far - near));
+    }
+
+    void main(){
+      vec2 uv = vUv;
+      vec2 c = uv - 0.5;
+      float r2 = dot(c, c);
+
+      // chromatic aberration, frame edges only
+      float ca = 0.0016 * smoothstep(0.04, 0.32, r2);
+      vec3 col;
+      col.r = texture2D(tDiffuse, uv + c * ca).r;
+      col.g = texture2D(tDiffuse, uv).g;
+      col.b = texture2D(tDiffuse, uv - c * ca).b;
+      // the scene target holds linear light; bring it into display space first
+      col = pow(max(col, 0.0), vec3(0.4545));
+
+      // depth of field: the far corridor softens, the runner stays sharp
+      float dist = viewDistance(uv);
+      float blur = clamp((dist - focus) / 60.0, 0.0, 1.0);
+      if (blur > 0.015) {
+        vec2 px = blur * 4.5 / res;
+        vec3 acc = col;
+        for (int i = 0; i < 8; i++) {
+          float a = float(i) * 0.7853982;
+          vec2 off = vec2(cos(a), sin(a)) * px * (0.55 + 0.45 * fract(float(i) * 0.37));
+          acc += texture2D(tDiffuse, uv + off).rgb;
+        }
+        col = acc / 9.0;
+      }
+
+      // restrained bloom off the brightest parts of the frame
+      vec3 glow = vec3(0.0);
+      for (int i = 0; i < 8; i++) {
+        float a = float(i) * 0.7853982;
+        vec2 off = vec2(cos(a), sin(a)) * 11.0 / res;
+        glow += max(texture2D(tDiffuse, uv + off).rgb - 0.74, 0.0);
+      }
+      col += glow * (bloom / 8.0);
+
+      // grade: warm shadows, cool highlights, a little teal in the deepest dark
+      float luma = dot(col, vec3(0.2126, 0.7152, 0.0722));
+      col *= mix(vec3(1.07, 0.99, 0.92), vec3(0.985, 1.0, 1.035), smoothstep(0.15, 0.8, luma));
+      col = mix(col, col * vec3(0.90, 1.0, 1.09), (1.0 - smoothstep(0.0, 0.22, luma)) * 0.45);
+      col = mix(vec3(luma), col, 0.92);
+
+      // soft vignette, not a black circle
+      col *= 1.0 - vig * smoothstep(0.10, 0.62, r2);
+
+      // animated grain, heavier in the shadows
+      float g = hash(uv * res + fract(time) * 137.0) - 0.5;
+      col += g * grain * (1.0 - smoothstep(0.1, 0.8, luma));
+
+      gl_FragColor = vec4(col, 1.0);
+    }`
+});
+postMat.toneMapped = false;
+postScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), postMat));
+
+function resizePost() {
+  const s = new THREE.Vector2();
+  renderer.getDrawingBufferSize(s);
+  sceneTarget.setSize(s.x, s.y);
+  postMat.uniforms.res.value.set(s.x, s.y);
+}
+
 applyFraming();
 addEventListener('resize', applyFraming);
 addEventListener('orientationchange', () => setTimeout(applyFraming, 150));
@@ -234,7 +346,7 @@ scene.add(ground);
    corridor dark between the lamp pools */
 const ballastMat = new THREE.MeshStandardMaterial({
   map: ballastTex, roughness: 1,
-  color: new THREE.Color().setScalar(0.55 + 0.45 * (1 - TOD.lamp))
+  color: new THREE.Color().setScalar(0.30 + 0.70 * (1 - TOD.lamp))
 });
 const ballast = new THREE.Mesh(new THREE.PlaneGeometry(27, 6000), ballastMat);
 ballast.rotation.x = -Math.PI / 2;
@@ -1246,7 +1358,7 @@ function animate() {
     near.forEach((n, k) => {
       const p = lampPositions[n[1]];
       movingLamps[k].position.set(p[0] * 0.82, 6.6, p[1]);
-      movingLamps[k].intensity = TOD.lamp * 42;
+      movingLamps[k].intensity = TOD.lamp * 26;
     });
   } else {
     movingLamps.forEach(l => l.intensity = 0);
@@ -1272,7 +1384,11 @@ function animate() {
     document.getElementById('clk').textContent = String(hh).padStart(2, '0') + ':' + String(mm).padStart(2, '0');
   }
 
+  postMat.uniforms.time.value += 0.016;
+  renderer.setRenderTarget(sceneTarget);
   renderer.render(scene, camera);
+  renderer.setRenderTarget(null);
+  renderer.render(postScene, postCamera);
   requestAnimationFrame(animate);
 }
 animate();
