@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>LOCAL RUSH 3D — Mumbai Suburban Railway</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;800&family=Noto+Sans+Devanagari:wght@600;700&display=swap" rel="stylesheet">
+<style>
+  html,body{margin:0;height:100%;overflow:hidden;background:#0b0f14;font-family:'Baloo 2',system-ui,sans-serif;color:#fff}
+  canvas{display:block}
+  #hud{position:fixed;left:22px;top:18px;text-shadow:0 2px 8px rgba(0,0,0,.7);pointer-events:none}
+  #hud .km{font-size:34px;font-weight:800;line-height:1}
+  #hud .km small{font-size:14px;opacity:.75;margin-left:4px}
+  #hud .st{margin-top:4px;font-size:13px;letter-spacing:.18em;opacity:.8}
+  #hud .st b{font-family:'Noto Sans Devanagari',sans-serif;letter-spacing:0}
+  #tip{position:fixed;left:22px;bottom:18px;font-size:12px;letter-spacing:.12em;opacity:.55}
+  #load{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;
+    background:#0b0f14;font-size:13px;letter-spacing:.3em;color:#e0a13c;z-index:9}
+  #load.hide{display:none}
+</style>
+<script type="importmap">{"imports":{"three":"./vendor/three.module.js"}}</script>
+</head>
+<body>
+<div id="load">BUILDING THE CORRIDOR…</div>
+<div id="hud">
+  <div class="km"><span id="km">0.00</span><small>km</small></div>
+  <div class="st"><b id="st-dv">कल्याण जं.</b> · <span id="st-en">KALYAN JN</span> &nbsp;·&nbsp; <span id="clk">--:--</span></div>
+</div>
+<div id="tip">W A S D move · SPACE jump · SHIFT run · drag mouse to look &nbsp;|&nbsp; buildings © OpenStreetMap contributors (ODbL)</div>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
